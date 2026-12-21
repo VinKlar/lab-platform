@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Практика 3 · Коммутатор Ethernet</title>
+<style>
+  :root { color-scheme: light; font-family: system-ui, sans-serif; --accent: #154e90; --soft: #e8f2ff; --line: #8190a3; --surface: #f3f6fa; }
+  :root[data-theme="dark"] { color-scheme: dark; --accent: #a9d2ff; --soft: #1a3654; --line: #748397; --surface: #202630; }
+  .theme-bar { display: flex; justify-content: flex-end; }
+  body { max-width: 760px; margin: auto; padding: 1.5rem; line-height: 1.55; }
+  a { color: var(--accent); }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: .6rem; padding: .8rem; overflow: auto; }
+  fieldset { border: 1px solid var(--line); border-radius: .6rem; padding: 1rem; margin-inline: 0; min-width: 0; }
+  label { display: inline-block; padding: .4rem; }
+  button { font: inherit; margin: .6rem .3rem .4rem 0; padding: .55rem .85rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--surface); color: CanvasText; cursor: pointer; }
+  #send:not(:disabled) { background: var(--accent); color: Canvas; border-color: var(--accent); font-weight: 650; }
+  button:disabled { opacity: .58; cursor: default; }
+  button:hover:not(:disabled) { text-decoration: underline; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  input { accent-color: var(--accent); }
+  #result:not(:empty) { padding: .65rem .85rem; background: var(--soft); border-radius: .5rem; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: .35rem; border-bottom: 1px solid GrayText; text-align: left; }
+  .topology { display: grid; grid-template-columns: minmax(6rem, 1fr) 2fr; align-items: stretch; margin: 1rem 0; }
+  .switch-node { display: grid; place-content: center; padding: .55rem; background: var(--soft); border: 1px solid var(--accent); border-radius: .7rem; text-align: center; overflow-wrap: anywhere; }
+  .ports { display: grid; gap: .65rem; margin: 0; padding: .4rem 0; list-style: none; }
+  .ports li { display: grid; grid-template-columns: minmax(2rem, 1fr) minmax(7rem, 3fr); align-items: center; }
+  .wire { color: var(--line); text-align: right; position: relative; border-bottom: 2px solid currentColor; line-height: .65; }
+  .ports button { margin: 0; text-align: left; min-height: 3rem; }
+  .ports button:disabled { opacity: 1; }
+  .ports button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .ports .forwarded button, .ports .incoming button { border-color: var(--accent); background: var(--soft); }
+  .ports .forwarded .wire, .ports .incoming .wire { color: var(--accent); font-weight: bold; }
+  .wire::after { position: absolute; left: 0; top: -.25rem; content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: var(--accent); opacity: 0; }
+  .incoming .wire::after { animation: frame-travel .65s ease-in-out reverse; }
+  .forwarded .wire::after { animation: frame-travel .65s .7s ease-in-out; }
+  @keyframes frame-travel { from { left: 0; opacity: 1; } to { left: calc(100% - .55rem); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .wire::after { animation: none !important; } }
+  .embedded .standalone { display: none; }
+</style>
+<script src="/theme.js"></script>
+<script>if (new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embedded");</script>
+<main>
+<div class="theme-bar"><button type="button" id="theme-toggle" aria-pressed="false">Тёмная тема</button></div>
+<div class="standalone"><a href="/">← Network Lab</a>
+<h1>Как коммутатор находит устройства</h1>
+<p><a href="/switch/guide">Открыть методичку практики 3</a></p></div>
+<h2>Часть 1. Симуляция Ethernet</h2>
+<p>Все порты находятся в одной VLAN. PC1 и PC3 уже знают MAC друг друга. Начальное состояние таблицы зависит от выбранного сценария.</p>
+<label for="preset">Сценарий</label>
+<select id="preset">
+  <option value="0">Полный опыт · пустая таблица</option>
+  <option value="2">Адрес PC3 уже известен</option>
+  <option value="3">PC3 переставили в порт 4</option>
+</select>
+<p id="scenario"></p>
+<h3>Задание</h3>
+<p>Предскажите, через какие порты коммутатор отправит кадр. Строка выше показывает отправителя и получателя. Найдите отправителя на схеме: его порт — входной. Затем проверьте, есть ли получатель в MAC-таблице под схемой.</p>
+<p>Отметьте на схеме все предполагаемые выходные порты и нажмите <strong>«Отправить кадр и проверить»</strong>. Стрелки покажут путь кадра, а подписи возле портов — совпал ли прогноз. Прочитайте пояснение под схемой и посмотрите, какая запись появилась или подтвердилась в таблице. Затем перейдите к следующему шагу.</p>
+<div class="topology">
+  <div class="switch-node"><strong>Коммутатор</strong><small>Ethernet</small></div>
+  <ul class="ports" id="ports" aria-label="Выбор выходных портов"></ul>
+</div>
+<button id="send">Отправить кадр и проверить</button>
+<button id="next" disabled>Следующий шаг</button>
+<button id="reset">Начать заново</button>
+<p id="result" role="status"></p>
+<h3>MAC-таблица коммутатора</h3>
+<table><thead><tr><th>Устройство</th><th>MAC-адрес</th><th>Порт</th></tr></thead><tbody id="entries"></tbody></table>
+<section class="standalone"><h2>Часть 2. Терминал ALT Linux</h2>
+<p>Подставьте адрес ноутбука преподавателя. Выполните команды по очереди и сравните два вывода <code>ip neigh</code>.</p>
+<pre>ip -br addr
+ip route get IP_НОУТБУКА
+ip neigh
+ping -c 2 IP_НОУТБУКА
+ip neigh</pre>
+<p>Запишите интерфейс, следующий узел и его MAC, если он есть в таблице. При маршруте через шлюз ищите запись шлюза. Запись могла существовать до опыта. Сравните её состояние до и после.</p>
+<h2>Что сдать</h2>
+<p>Приведите одну запись из <code>ip neigh</code> и две записи из панели. Объясните, почему первый кадр получил PC2, а повторный обмен шёл адресно. Укажите, какой кадр обучил коммутатор новому порту PC3.</p>
+</section>
+</main>
+<script>
+  const steps = [
+    { source: "PC1", target: "PC3" },
+    { source: "PC3", target: "PC1" },
+    { source: "PC1", target: "PC3" },
+    { source: "PC3", target: "PC1", moved: true },
+    { source: "PC1", target: "PC3" },
+  ];
+  const mac = { PC1: "02:00:00:00:00:01", PC3: "02:00:00:00:00:03" };
+  const entries = document.querySelector("#entries");
+  const ports = document.querySelector("#ports");
+  const selectedPorts = new Set();
+  const scenario = document.querySelector("#scenario");
+  const result = document.querySelector("#result");
+  const send = document.querySelector("#send");
+  const next = document.querySelector("#next");
+  const learned = new Map();
+  let step = 0;
+  let pc3Port = 3;
+
+  function showTable() {
+    entries.replaceChildren();
+    if (!learned.size) {
+      const cell = entries.insertRow().insertCell();
+      cell.colSpan = 3;
+      cell.textContent = "Пока нет записей";
+    }
+    for (const [device, port] of learned) {
+      const row = entries.insertRow();
+      for (const value of [device, mac[device], port]) row.insertCell().textContent = value;
+    }
+  }
+
+  function showStep() {
+    const current = steps[step];
+    if (current.moved) {
+      pc3Port = 4;
+      // The old link went down. Remove the entry associated with its port.
+      learned.delete("PC3");
+    }
+    const attached = { 1: "PC1", 2: "PC2", [pc3Port]: "PC3" };
+    const incoming = current.source === "PC1" ? 1 : pc3Port;
+    selectedPorts.clear();
+    ports.replaceChildren();
+    for (let port = 1; port <= 4; port++) {
+      const item = document.createElement("li");
+      const wire = document.createElement("span");
+      wire.className = "wire";
+      wire.setAttribute("aria-hidden", "true");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = "Порт " + port + " · " + (attached[port] || "свободен") +
+        (port === incoming ? " · отправитель" : "");
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => {
+        if (selectedPorts.has(port)) selectedPorts.delete(port);
+        else selectedPorts.add(port);
+        button.setAttribute("aria-pressed", String(selectedPorts.has(port)));
+      });
+      item.append(wire, button);
+      ports.append(item);
+    }
+    const movement = current.moved ? "PC3 переставили в порт 4. Старый порт отключился, и его запись удалена. " : "";
+    scenario.textContent = "Шаг " + (step + 1) + " из " + steps.length + ". " + movement +
+      current.source + " отправляет кадр к " + current.target + ".";
+    send.disabled = false;
+    next.disabled = true;
+    result.textContent = "";
+    showTable();
+  }
+
+  send.addEventListener("click", () => {
+    const { source, target } = steps[step];
+    const incoming = source === "PC1" ? 1 : pc3Port;
+    const destination = learned.get(target);
+    const outgoing = destination === undefined
+      ? [1, 2, pc3Port].filter(port => port !== incoming)
+      : [destination];
+    const selected = [...selectedPorts];
+    if (!selected.length) {
+      result.textContent = "Сначала выберите хотя бы один порт.";
+      return;
+    }
+    const correct = selected.length === outgoing.length && outgoing.every(port => selected.includes(port));
+    learned.set(source, incoming);
+    showTable();
+    for (const [index, item] of Array.from(ports.children).entries()) {
+      const port = index + 1;
+      const [wire, button] = item.children;
+      const sent = outgoing.includes(port);
+      const picked = selectedPorts.has(port);
+      button.disabled = true;
+      if (port === incoming) {
+        item.classList.add("incoming");
+        wire.textContent = "◀";
+      } else if (sent) {
+        item.classList.add("forwarded");
+        wire.textContent = "▶";
+      }
+      if (sent) button.append(picked ? " · ✓ верно" : " · пропущен");
+      else if (picked) button.append(" · × лишний");
+    }
+    const reason = destination === undefined
+      ? "MAC назначения ещё неизвестен. Коммутатор отправил копии через остальные подключённые порты. PC3 принял кадр, а PC2 отбросил свою копию."
+      : "MAC назначения уже есть в таблице. Кадр переслан адресно.";
+    result.textContent = (correct ? "Верно. " : "Проверьте прогноз. ") +
+      "Порты пересылки — " + outgoing.join(", ") + ". " + reason +
+      " MAC источника " + source + " записан за портом " + incoming + "." +
+      (step === steps.length - 1 ? " Опыт завершён." : "");
+    send.disabled = true;
+    next.disabled = step === steps.length - 1;
+  });
+  next.addEventListener("click", () => { step += 1; showStep(); });
+  const preset = document.querySelector("#preset");
+  function startScenario() {
+    step = Number(preset.value);
+    pc3Port = 3;
+    learned.clear();
+    if (step > 0) {
+      learned.set("PC1", 1);
+      learned.set("PC3", 3);
+    }
+    showStep();
+  }
+  preset.addEventListener("change", startScenario);
+  document.querySelector("#reset").addEventListener("click", startScenario);
+  startScenario();
+</script>
+</html>

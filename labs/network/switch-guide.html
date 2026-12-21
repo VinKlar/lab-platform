@@ -1,0 +1,120 @@
+<style>
+  #switch-demo select { font: inherit; max-width: 100%; }
+  .demo-controls { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .demo-controls label { display: grid; gap: .25rem; }
+  .demo-topology { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin: 1rem 0; }
+  .demo-switch { display: grid; place-content: center; padding: .5rem; background: rgba(100,145,200,.16); border: 1px solid currentColor; border-radius: .65rem; text-align: center; font-weight: 650; }
+  .demo-port { display: grid; grid-template-columns: minmax(1.75rem, 1fr) minmax(6rem, 2fr); align-items: center; margin: .4rem 0; }
+  .demo-port span:last-child { padding: .4rem; border: 1px solid GrayText; border-radius: .4rem; }
+  .demo-wire { position: relative; border-bottom: 2px solid GrayText; text-align: center; min-height: 1em; }
+  .demo-in .demo-wire, .demo-out .demo-wire { color: LinkText; border-color: currentColor; }
+  .demo-in .demo-wire::after, .demo-out .demo-wire::after {
+    content: ""; position: absolute; bottom: -.3rem; width: .55rem; height: .55rem;
+    border-radius: 50%; background: currentColor; opacity: 0;
+    animation: demo-frame .6s ease-in-out;
+  }
+  .demo-in .demo-wire::after { animation-direction: reverse; }
+  .demo-out .demo-wire::after { animation-delay: .65s; }
+  @keyframes demo-frame { from { left: 0; opacity: 1; } to { left: calc(100% - .55rem); opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .demo-wire::after { animation: none !important; } }
+</style>
+<main class="guide">
+<p class="guide-actions"><a href="/">← К практикам</a> <a class="button" href="/switch/guide.pdf">Скачать PDF</a></p>
+<h1>Как коммутатор находит устройства</h1>
+<p>Три компьютера подключены к одному Ethernet-коммутатору. Каждый кабель входит в свой порт. Кадр содержит MAC-адрес сетевого интерфейса отправителя и MAC-адрес получателя. Все порты в опыте входят в одну VLAN, то есть в один логический сегмент сети.</p>
+<section id="switch-demo">
+  <h2>Демонстрация пересылки кадра</h2>
+  <p>Выберите параметры и нажмите «Показать пересылку». Смена параметров также запускает показ. Сравните два опыта с теми же компьютерами, изменив только состояние таблицы.</p>
+  <div class="demo-controls">
+    <label>Отправитель <select id="demo-source"><option>PC1</option><option>PC2</option><option>PC3</option></select></label>
+    <label>Получатель <select id="demo-target"><option>PC1</option><option>PC2</option><option selected>PC3</option></select></label>
+    <label>MAC-таблица до отправки <select id="demo-known"><option value="no">Адрес получателя неизвестен</option><option value="yes">Адрес получателя известен</option></select></label>
+    <label>Куда подключён PC3 <select id="demo-location"><option value="3">Порт 3</option><option value="4">Порт 4</option></select></label>
+  </div>
+  <p><button id="demo-play" type="button">Показать пересылку</button></p>
+  <div class="demo-topology">
+    <div class="demo-switch">Коммутатор</div>
+    <div id="demo-ports"></div>
+  </div>
+  <div id="demo-explanation" aria-live="polite"></div>
+</section>
+<section class="print-only">
+  <h2>Схема пересылки</h2>
+  <p>PC1 подключён к порту 1, PC2 — к порту 2, PC3 — к порту 3. Порт 4 свободен.</p>
+  <table>
+    <tr><th>Передача PC1 → PC3</th><th>Выходные порты</th></tr>
+    <tr><td>MAC PC3 неизвестен</td><td>2 и 3. PC2 отбрасывает копию.</td></tr>
+    <tr><td>MAC PC3 известен</td><td>Только 3. PC2 копию не получает.</td></tr>
+    <tr><td>PC3 передал кадр после переноса в порт 4</td><td>Только 4, после обновления MAC-таблицы.</td></tr>
+  </table>
+</section>
+<h2>По какому принципу работает коммутатор</h2>
+<ol>
+  <li><strong>Обучается по источнику.</strong> По входящему кадру коммутатор узнаёт, через какой порт доступен отправитель. Например, если кадр от PC1 вошёл через порт 1, он записывает MAC PC1 за портом 1.</li>
+  <li><strong>Ищет назначение.</strong> Если MAC получателя уже есть в таблице, коммутатор отправляет кадр через указанный выходной порт. Если запись указывает на тот же порт, через который пришёл кадр, дальше он не пересылается.</li>
+  <li><strong>Рассылает копии при неизвестном назначении.</strong> Копии идут через остальные подключённые порты той же VLAN. В кадре остаётся исходный MAC назначения. Поэтому нужный компьютер принимает кадр, а остальные отбрасывают копии.</li>
+</ol>
+<p>Чтобы увидеть, как коммутатор узнаёт новый порт PC3, подключите PC3 к порту 4 и выберите его отправителем. Именно кадр от PC3 создаст запись за портом 4. Параметр «Адрес получателя известен» означает, что для получателя уже есть запись за его текущим портом.</p>
+<h2>Проверка в терминале ALT Linux</h2>
+<p>Подставьте выданный преподавателем IPv4-адрес. Команда с <code>route get</code> покажет интерфейс после <code>dev</code> и исходный IP после <code>src</code>. Если вывод содержит <code>via</code>, следующим узлом будет указанный шлюз. При прямой доставке следующим узлом будет сам ноутбук.</p>
+<pre><code>ip -br addr
+ip route get IP_НОУТБУКА
+ip neigh
+ping -c 2 IP_НОУТБУКА
+ip neigh</code></pre>
+<p>В выводе <code>ip neigh</code> найдите IP следующего узла. Его MAC указан после <code>lladdr</code>. Запись могла появиться ещё до проверки при открытии этой страницы. Сравните выводы до и после. Если <code>ping</code> не получил ответа, отдельно отметьте, есть ли запись соседа.</p>
+<h2>Что сдать</h2>
+<p>Выполните <a href="/switch">практику с проверкой прогноза</a>. Для отчёта запишите выходные порты первого и повторного кадров PC1 → PC3, MAC и порт PC3 до и после переноса, а также маршрут и наблюдение из <code>ip neigh</code>. Объясните, почему таблица соседей связывает IP с MAC, а таблица коммутатора связывает MAC с портом.</p>
+</main>
+<script>
+  (() => {
+    const source = document.querySelector("#demo-source");
+    const target = document.querySelector("#demo-target");
+    const known = document.querySelector("#demo-known");
+    const location = document.querySelector("#demo-location");
+    const diagram = document.querySelector("#demo-ports");
+    const explanation = document.querySelector("#demo-explanation");
+    function showFrame() {
+      for (const option of target.options) option.disabled = option.value === source.value;
+      if (target.value === source.value) target.value = source.value === "PC3" ? "PC1" : "PC3";
+      const portByHost = { PC1: 1, PC2: 2, PC3: Number(location.value) };
+      const incoming = portByHost[source.value];
+      const recipient = portByHost[target.value];
+      const recognized = known.value === "yes";
+      const active = Object.values(portByHost).sort((a, b) => a - b);
+      const outgoing = recognized ? [recipient] : active.filter(port => port !== incoming);
+      const discarded = Object.keys(portByHost).filter(host =>
+        host !== target.value && outgoing.includes(portByHost[host]));
+      diagram.replaceChildren();
+      for (let port = 1; port <= 4; port++) {
+        const host = Object.keys(portByHost).find(name => portByHost[name] === port);
+        const row = document.createElement("div");
+        const wire = document.createElement("span");
+        const label = document.createElement("span");
+        row.className = "demo-port";
+        wire.className = "demo-wire";
+        label.textContent = "Порт " + port + " · " + (host || "свободен");
+        if (port === incoming) {
+          row.classList.add("demo-in");
+          wire.textContent = "←";
+          label.append(" · отправляет");
+        } else if (outgoing.includes(port)) {
+          row.classList.add("demo-out");
+          wire.textContent = "→";
+          label.append(port === recipient ? " · принимает" : " · отбрасывает копию");
+        }
+        row.append(wire, label);
+        diagram.append(row);
+      }
+      explanation.textContent =
+        "Кадр вошёл через порт " + incoming + ". Коммутатор записал MAC " + source.value + " за этим портом. " +
+        (recognized
+          ? "MAC " + target.value + " уже есть в таблице, поэтому кадр вышел только через порт " + recipient + "."
+          : "MAC " + target.value + " в таблице отсутствует. Копии вышли через порты " + outgoing.join(", ") +
+            ". " + target.value + " принял кадр. " + discarded.join(", ") + " отбросил копию.");
+    }
+    for (const control of [source, target, known, location]) control.addEventListener("change", showFrame);
+    document.querySelector("#demo-play").addEventListener("click", showFrame);
+    showFrame();
+  })();
+</script>

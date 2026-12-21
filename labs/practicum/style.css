@@ -1,0 +1,31 @@
+* { box-sizing: border-box }
+body { margin: 0; background: #eef3f8; color: #122338; font: 1rem/1.55 system-ui, sans-serif }
+header { background: #10243b; padding: 1rem }
+nav { max-width: 960px; margin: auto; display: flex; flex-wrap: wrap; gap: .6rem 1.5rem; justify-content: space-between }
+nav a { color: #fff; font-weight: 600 }
+main { width: min(960px, 92%); margin: 2rem auto 4rem }
+h1 { font-size: clamp(2rem, 6vw, 3.7rem); line-height: 1.12; letter-spacing: -.035em; margin: .5rem 0 1rem }
+h2, h3 { line-height: 1.25 }
+.lead { max-width: 68ch; font-size: 1.15rem }
+.tag { color: #315f82; font-weight: 700; font-size: .9rem }
+.grid, .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 1rem }
+section, .card { background: white; border: 1px solid #dae4ec; border-radius: 12px; padding: 1.25rem; margin: 1rem 0 }
+.card { text-decoration: none; color: inherit; margin: 0 }
+.card:hover, .card:focus-visible { border-color: #25668e; background: #f8fcff }
+a { color: #07537d }
+.table { overflow-x: auto }
+.query-results { max-height: 26rem; overflow: auto }
+.query-results:empty { display: none }
+.query-results th { position: sticky; top: 0 }
+table { border-collapse: collapse; width: 100% }
+th, td { padding: .55rem; border-bottom: 1px solid #dce5ee; text-align: left }
+th { background: #eaf2fa }
+label { display: block; margin: .65rem 0; font-weight: 600 }
+input, textarea { display: block; width: 100%; padding: .65rem; margin-top: .3rem; border: 1px solid #8194a8; border-radius: 6px; font: inherit }
+button { padding: .7rem 1rem; border: 0; border-radius: 6px; background: #07537d; color: white; font: inherit; font-weight: 700; cursor: pointer }
+button:disabled { opacity: .65 }
+.answer { white-space: pre-wrap; overflow-wrap: anywhere }
+.toolbar { display: flex; gap: .6rem; flex-wrap: wrap }
+#sql { font-family: ui-monospace, monospace; tab-size: 4 }
+summary { cursor: pointer; font-weight: 600 }
+.solution-sql { overflow-x: auto; background: #eef3f8; padding: .8rem; border-radius: 6px }
